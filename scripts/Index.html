@@ -1,0 +1,88 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<style>
+*{box-sizing:border-box}
+body{margin:0;font-family:Arial,sans-serif;font-size:18px;background:#fff;color:#132238}
+.curb{height:14px;background:repeating-linear-gradient(115deg,#1456c4 0 34px,#e8eef8 34px 68px)}
+main{max-width:460px;margin:auto;padding:16px}
+h1{margin:4px 0;font-size:28px}
+p{margin:4px 0 12px}
+fieldset{border:0;padding:0;margin:0 0 18px}
+legend,.t{font-weight:bold;margin-bottom:6px;display:block}
+.row{display:flex;gap:8px}
+.row>*{flex:1;min-width:0}
+.pick input{position:absolute;opacity:0}
+.pick span{display:flex;align-items:center;justify-content:center;text-align:center;height:100%;min-height:52px;padding:8px;border:2px solid #1456c4;border-radius:10px;cursor:pointer}
+.pick input:checked+span{background:#1456c4;color:#fff}
+.pick input:focus-visible+span{outline:3px solid #f5a300}
+input[type=date],input[type=time]{width:100%;min-height:48px;font:inherit;border:2px solid #8a9bb5;border-radius:10px;padding:6px}
+button{font:inherit;min-height:44px;border-radius:10px;border:2px solid #1456c4;background:#fff;color:#1456c4;cursor:pointer}
+#send{width:100%;min-height:58px;background:#1456c4;color:#fff;font-weight:bold}
+#msg{font-weight:bold;text-align:center}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<div class="curb"></div>
+<main>
+<h1>חניתם בכחול־לבן?</h1>
+<p>דקה אחת, בלי שם ובלי פרטים אישיים. אפשר למלא הגעה עכשיו ולחזור אחר כך, הטופס זוכר.</p>
+<form id="f" novalidate>
+<fieldset><legend>איפה?</legend><div class="row pick">
+<? areas.forEach(function(a){ ?><label><input type="radio" name="area" value="<?= a ?>"><span><?= a ?></span></label><? }) ?>
+</div></fieldset>
+<fieldset><label class="t" for="date">מתי?</label><input type="date" id="date" name="date"></fieldset>
+<fieldset><div class="row">
+<div><label class="t" for="arrive">הגעה</label><input type="time" id="arrive" name="arrive"><button type="button" data-now="arrive">עכשיו</button></div>
+<div><label class="t" for="leave">עזיבה</label><input type="time" id="leave" name="leave"><button type="button" data-now="leave">עכשיו</button></div>
+</div></fieldset>
+<fieldset><legend>הפעלתם פנגו?</legend><div class="row pick">
+<label><input type="radio" name="pango" value="" checked><span>לא</span></label>
+<label><input type="radio" name="pango" value="1"><span>כן</span></label></div></fieldset>
+<fieldset id="pangoBox" class="row" hidden>
+<div><label class="t" for="on">הפעלה</label><input type="time" id="on" name="on"></div>
+<div><label class="t" for="off">כיבוי</label><input type="time" id="off" name="off"></div>
+</fieldset>
+<fieldset><legend>קיבלתם דוח?</legend><div class="row pick">
+<label><input type="radio" name="ticket" value="" checked><span>לא</span></label>
+<label><input type="radio" name="ticket" value="1"><span>כן</span></label></div></fieldset>
+<fieldset id="ticketBox" hidden><label class="t" for="ticketTime">באיזו שעה נרשם הדוח?</label><input type="time" id="ticketTime" name="ticketTime"></fieldset>
+<button id="send">שליחת התצפית</button>
+</form>
+<p id="msg" role="status"></p>
+</main>
+<script>
+var f=document.getElementById('f'),msg=document.getElementById('msg'),send=document.getElementById('send'),KEY='parking-draft',id;
+function two(n){return ('0'+n).slice(-2)}
+function today(){var d=new Date();return d.getFullYear()+'-'+two(d.getMonth()+1)+'-'+two(d.getDate())}
+function data(){var o={id:id};new FormData(f).forEach(function(v,k){o[k]=v});return o}
+function sync(){
+  document.getElementById('pangoBox').hidden=!data().pango;
+  document.getElementById('ticketBox').hidden=!data().ticket;
+  try{localStorage.setItem(KEY,JSON.stringify(data()))}catch(e){}
+}
+function fresh(){f.reset();f.date.value=today();id=Date.now().toString(36)+Math.random().toString(36).slice(2,8)}
+fresh();
+try{
+  var s=JSON.parse(localStorage.getItem(KEY));
+  if(s){id=s.id;Object.keys(s).forEach(function(k){if(f.elements[k])f.elements[k].value=s[k]})}
+}catch(e){}
+sync();
+f.addEventListener('input',function(){msg.textContent='';sync()});
+f.addEventListener('change',sync);
+document.querySelectorAll('[data-now]').forEach(function(b){b.onclick=function(){var d=new Date();f.elements[b.dataset.now].value=two(d.getHours())+':'+two(d.getMinutes());sync()}});
+f.onsubmit=function(e){
+  e.preventDefault();
+  var d=data(),miss=!d.area?'בחרו אזור':!d.date?'בחרו תאריך':!d.arrive||!d.leave?'מלאו שעת הגעה ועזיבה':d.pango&&(!d.on||!d.off)?'מלאו הפעלה וכיבוי של פנגו':d.ticket&&!d.ticketTime?'מלאו את שעת הדוח':'';
+  if(miss){msg.textContent=miss;return}
+  send.disabled=true;msg.textContent='שולח…';
+  google.script.run
+    .withSuccessHandler(function(){send.disabled=false;fresh();sync();msg.textContent='התצפית נשלחה. תודה!'})
+    .withFailureHandler(function(err){send.disabled=false;msg.textContent='לא נשלח: '+err.message+'. הפרטים נשמרו, נסו שוב.'})
+    .submit(d);
+};
+</script>
+</body>
+</html>
